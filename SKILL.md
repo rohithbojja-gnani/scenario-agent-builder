@@ -64,6 +64,12 @@ question tool in Cursor or Claude if it has one). Every question is optional: if
 "default", use the default and list it in the assumptions after the JSON. Don't ask what the input already answers;
 state what you found and ask only the gaps.
 
+**You do the work; the user only answers.** Never ask the user to run a command, edit JSON, look up a flag or a file path, or
+fill in a variable list by hand. Ask in plain language. Where an answer is a list (languages, tool names, variable
+names), show your best proposal and let the user say "yes" or what to change. Read any file the user points to
+yourself, write `bot.json` yourself, run `scripts/check_v2.py` yourself (with the confirmed `--languages`, `--tools`
+and `--user-vars`), fix what it reports, and rerun until it is clean. Report the result in one or two lines.
+
 1. **Languages.** Show the platform's supported list and ask which the bot speaks and which is primary. Default:
    English (`en-IN`) and Hindi (`hi-IN`). Supported (from `LANGUAGE_CODE_MAPPING` in genvoice_backend
    `config/constants.py`; if that repo is open, read the file and use its current list instead):
