@@ -8,9 +8,10 @@ Mirrors the save-time validator of genvoice_backend_v1 (main/scenario_v2/*), plu
 Standard library only.
 
 usage:
-  python3 scripts/check_v2.py CONFIG.json --languages en-IN,hi-IN [--tools a,b] [--greeting TEXT] [--ending TEXT]
+  python3 scripts/check_v2.py CONFIG.json --languages en-IN,hi-IN [--tools a,b] [--user-vars a,b] [--greeting TEXT] [--ending TEXT]
 
 CONFIG.json may be the scenario_config itself, or a bot_config holding it under "scenario_config".
+--user-vars: the per-call (campaign/API) variable names the user confirmed; any other user_defined variable is warned about.
 --languages: the bot's languages, primary first. --tools: the bot's action names (omit to skip TOOL_MISSING).
 Exit code 1 when there are errors. Warnings never fail.
 """
@@ -34,6 +35,7 @@ TAGS = {"update", "tool", "say", "transition", "filler", "text", "male", "female
 LIMITS = dict(scenarios=100, global_transitions=50, variables=100, description=256, section=3000,
               when_llm=1000, scenario_text=5000, line=1000, if_depth=3, conditions=10, brackets=3,
               enum_min=2, enum_max=10, enum_len=64)
+CONTROL_RE = re.compile(r"\[\s*(?:exit|interrupt)\s*:|-{3}\s*CONTROL\s*-{3}|(?<![\w.])@[a-z_]\w*\s*=", re.I)
 LINK_RE = re.compile(r"(?:\b(?:https?|ftp)://|\bwww\.)", re.I)
 MUSTACHE_RE = re.compile(r"\{\{(.*?)\}\}", re.S)
 TAG_LIKE_RE = re.compile(r"<\s*/?\s*[A-Za-z][^<>]*>")
@@ -470,6 +472,9 @@ class Checker:
         if re.search(r"</?u>", rest) or TAG_LIKE_RE.search(rest):
             self.rep.error("MARKUP_IN_GLOBAL_PROMPT", "No tags here (not even <Heading>-style): plain text only.", path)
         self.templates(text, path)
+        if CONTROL_RE.search(text):
+            self.rep.warn("LINT_CONTROL_SYNTAX", "Don't write [exit: ...], [interrupt: ...], @name=... or ---CONTROL--- here: the platform adds "
+                          "those instructions itself and the model may copy yours into its reply. Describe the condition in words.", path)
 
     # -- spoken lines -----------------------------------------------------------
     def lines(self, box):
@@ -567,6 +572,7 @@ class Checker:
         before = dict(self.counts)
         self.body(root, name, 0)
         delta = {k: self.counts[k] - before[k] for k in self.counts}
+        self.control_lints(name, text, root)
         if name in self.say_only and not delta["transitions"]:
             self.rep.warn("LINT_SAY_ONLY", "Only <say> lines and no transition: spoken without the model, so it never "
                           "ends the call (no EOC), catches no interrupt, and repeats on the next turn. Add an instruction line.",
@@ -577,6 +583,53 @@ class Checker:
         if size > 2500:
             self.rep.warn("LINT_SCENARIO_LONG", f"{size} chars of scenario text are re-sent uncached every turn: move static "
                           "content to global_prompt or split the scenario.", f"scenarios.{name}")
+
+    def control_lints(self, name, text, root):
+        """Author text that fights the engine's own control tokens, and exits the engine would reject."""
+        instr, exits, gated_exits, targets = [], set(), [], set()
+
+        def collect(node, gated):
+            chain = False
+            for ch in node.children:
+                if isinstance(ch, tuple):
+                    instr.append(ch[0])
+                    continue
+                if ch.tag in ("say", "filler"):
+                    continue
+                if ch.tag in ("if", "elif"):
+                    mine = any(re.search(r"(?<![\w])%s(?![\w])" % re.escape(v), ch.attrs.get("when") or "")
+                               for v, d in self.vars.items() if d.get("source") == "extracted")
+                    chain = (chain if ch.tag == "elif" else False) or mine
+                    collect(ch, gated or chain)
+                elif ch.tag == "else":
+                    collect(ch, gated or chain)
+                    chain = False
+                else:
+                    chain = False
+                    if ch.tag == "transition":
+                        go = (ch.attrs.get("go_to") or "").strip()
+                        targets.add(go)
+                        if ch.attrs.get("mode") == "llm":
+                            (gated_exits.append((go, ch)) if gated else exits.add(go))
+                    else:
+                        collect(ch, gated)
+
+        collect(root, False)
+        prose = " ".join(instr)
+        if CONTROL_RE.search(prose):
+            self.rep.warn("LINT_CONTROL_SYNTAX", "Don't write [exit: ...], [interrupt: ...], @name=... or ---CONTROL--- in scenario text: the platform "
+                          "adds those instructions itself and the model may copy yours into its reply. Describe the condition in words and use <transition>.",
+                          f"scenarios.{name}")
+        for go, node in gated_exits:
+            if go not in exits:
+                self.rep.warn("LINT_EXIT_GATED", f"The only llm exit to '{go}' sits inside an <if> on an extracted variable. While that variable is "
+                              "not known yet no branch is taken, so the exit is rejected (EXIT_REJECTED) and the caller loops. Add an exit to it "
+                              "outside the <if>, or ask for the variable first and move on only after.", node.path, node.line)
+        gt_targets = {(g or {}).get("go_to") for g in (self.cfg.get("global_transitions") or {}).values() if isinstance(g, dict)}
+        for other in self.scenarios:
+            if other != name and "_" in other and other not in targets and other not in gt_targets and re.search(r"(?<![\w])%s(?![\w])" % re.escape(other), prose):
+                self.rep.warn("LINT_EXIT_UNLINKED", f"The text names scenario '{other}' but this scenario has no <transition> to it: the model is only "
+                              "offered exits that exist, so a move you describe in words is never made. Add the transition or drop the mention.", f"scenarios.{name}")
 
     def text_len(self, root):
         """Instructions once + what the longest call hears (BE text_length.py): <say> lines count only the
@@ -858,7 +911,7 @@ class Checker:
                                f"elsewhere, or start that when with a space: when=\" {name} ...\".", f"variables_schema.{name}")
 
 
-def validate(cfg, langs=None, tools=None, greeting=None, ending=None):
+def validate(cfg, langs=None, tools=None, greeting=None, ending=None, user_vars=None):
     rep = Report()
     if isinstance(cfg, dict) and isinstance(cfg.get("scenario_config"), dict):
         cfg = cfg["scenario_config"]
@@ -866,6 +919,10 @@ def validate(cfg, langs=None, tools=None, greeting=None, ending=None):
         rep.error("SCHEMA_INVALID", "scenario_config must be an object.")
         return rep
     Checker(cfg, langs or [], None if tools is None else set(tools), rep).run(greeting, ending)
+    if user_vars is not None and isinstance(cfg.get("variables_schema"), dict):
+        for n, d in cfg["variables_schema"].items():
+            if isinstance(d, dict) and d.get("source") == "user_defined" and n not in set(user_vars):
+                rep.warn("LINT_USER_VAR_UNCONFIRMED", f"'{n}' is a per-call variable the user did not confirm. The campaign/API must send exactly this name, or it is empty on the call.", f"variables_schema.{n}")
     return rep
 
 
@@ -873,6 +930,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("config")
     ap.add_argument("--languages", "--langs", dest="langs", default="", help="bot languages, primary first, e.g. en-IN,hi-IN")
+    ap.add_argument("--user-vars", default=None, help="confirmed per-call (user_defined) names; omit to skip the check")
     ap.add_argument("--tools", default=None, help="bot action names; omit to skip TOOL_MISSING")
     ap.add_argument("--greeting")
     ap.add_argument("--ending")
@@ -887,7 +945,8 @@ def main():
     tools = None if a.tools is None else [x.strip() for x in a.tools.split(",") if x.strip()]
     if not langs:
         print("note: --languages not given, language rules skipped", file=sys.stderr)
-    rep = validate(cfg, langs, tools, a.greeting, a.ending)
+    uv = None if a.user_vars is None else [x.strip() for x in a.user_vars.split(",") if x.strip()]
+    rep = validate(cfg, langs, tools, a.greeting, a.ending, uv)
     for kind, items in (("ERROR", rep.errors), ("WARN", rep.warnings)):
         for code, path, line, msg in items:
             print(f"{kind} {code} {path}{f':{line}' if line else ''} - {msg}")

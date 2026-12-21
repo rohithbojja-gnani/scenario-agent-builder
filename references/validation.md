@@ -144,6 +144,7 @@ Besides the save-time codes, the checker reports:
 - Editor errors: `TRANSITION_TYPE_MISMATCH` / `TRANSITION_MODE_MISMATCH` (contract placement rules), `DUPLICATE_GLOBAL_TARGET`,
   `FE_IN_LIST`, `FE_BRACKETS`, `FE_ENUM_CASE`, `FE_ENUM_CHARS`, `FE_EMPTY_BRANCH`, `FE_MIXED_VOICES`, `FE_GLOBAL_PROMPT_BLANK`,
   `FE_VARIABLE_PRUNED`; warnings `FE_NO_VOICE_PAIRS`, `PRIMARY_NOT_FIRST`.
+- Control-token and exit warnings: `LINT_CONTROL_SYNTAX` (`[exit: …]`, `@var=…` or `---CONTROL---` written in author text), `LINT_EXIT_GATED` (the only `llm` exit to a scenario sits inside an `<if>` on an extracted variable, so it is rejected until the variable is known), `LINT_EXIT_UNLINKED` (a scenario name with an underscore is mentioned in the text but the scenario has no transition to it).
 - Runtime warnings (`references/runtime.md`): `LINT_SAY_ONLY`, `LINT_NO_ESCAPE` (a waiting condition with no `llm`
   exit), `LINT_NO_FILLER`, `LINT_LANGUAGE_MISSING`, `LINT_STOP_WORD`, `LINT_SCENARIO_LONG` (over 2500 characters of
   uncached text per turn).

@@ -64,6 +64,12 @@ question tool in Cursor or Claude if it has one). Every question is optional: if
 "default", use the default and list it in the assumptions after the JSON. Don't ask what the input already answers;
 state what you found and ask only the gaps.
 
+**You do the work; the user only answers.** Never ask the user to run a command, edit JSON, look up a flag or a file path, or
+fill in a variable list by hand. Ask in plain language. Where an answer is a list (languages, tool names, variable
+names), show your best proposal and let the user say "yes" or what to change. Read any file the user points to
+yourself, write `bot.json` yourself, run `scripts/check_v2.py` yourself (with the confirmed `--languages`, `--tools`
+and `--user-vars`), fix what it reports, and rerun until it is clean. Report the result in one or two lines.
+
 1. **Languages.** Show the platform's supported list and ask which the bot speaks and which is primary. Default:
    English (`en-IN`) and Hindi (`hi-IN`). Supported (from `LANGUAGE_CODE_MAPPING` in genvoice_backend
    `config/constants.py`; if that repo is open, read the file and use its current list instead):
@@ -77,9 +83,17 @@ state what you found and ask only the gaps.
    (transfer the call to a human agent). Every other tool is a bot action the user created (custom API, MCP, Zoho
    CRM, Zoho Desk, Twilio SMS, Mailchimp or SendGrid email), so ask for the **exact action names** (the bot's
    Actions tab). Never invent a tool name. Default: no tools (0), and no `<tool>` tags in the output.
-3. **Campaign variables and outcomes.** Which per-call values are passed in (name, amount, due date) and which
-   outcomes to record (paid, promise to pay, callback, wrong person, DND). Default: infer them from the input and
-   list them.
+3. **Variables.** Never create a `user_defined` variable on your own: the campaign or API must send exactly that
+   name, or the value is empty on the call. Ask in three parts:
+   a. **Per-call values the API/campaign already sends** (`user_defined`: customer name, amount, due date, account
+      data): ask for the exact names, or have the user paste the payload or the bot's variable list. Offer the names
+      you spotted in the input as a proposal and wait for a yes or edits.
+   b. **Values to capture from the conversation** (`extracted`: paid, promise date, reason, outcome codes): propose
+      a short list with type and one-line description, and let the user confirm, rename or drop.
+   c. **System variables** (the nine built-ins): offer the ones the script needs (name, date, time).
+   If the user skips all of it: declare only `system` variables and the `extracted` ones the flow needs, write
+   per-call values as plain words in the text instead of `{{vars}}` where possible, and list every `user_defined`
+   you still had to add under the assumptions as unconfirmed. Run the checker with `--user-vars <confirmed names>`.
 4. **Fixed scripted lines.** Which lines must be said word for word (disclosures, offers). Default: keep every
    scripted line in the input verbatim; mark any missing approved text `[TO CONFIRM]` **in the assumptions only,
    never inside a spoken line** (the voice would read the marker aloud: write the best available line and list it).
@@ -172,6 +186,13 @@ there are none), and return only the JSON followed by the short assumptions list
 15. **Endings.** A closing line ends with `| EOC`. No `signal`. A closing scenario always has an instruction line: a
     scenario showing only `<say>` lines is spoken without the model and never ends the call. No `Note:` in spoken
     lines (it is the model's stop sequence).
+    **Never write the platform's control syntax** (`[exit: …]`, `[interrupt: …]`, `@name=…`, `---CONTROL---`) in
+    scenario text, global prompt or `when_llm`: the platform adds those instructions itself, and a model told twice
+    may copy yours into its spoken reply. Describe a condition in words and move with `<transition>`. Never describe a
+    move in words only: an exit exists only as a `<transition>`, so name a scenario in prose only where a transition
+    to it exists. Never put an only exit inside an `<if>` on an extracted variable (it is rejected, `EXIT_REJECTED`,
+    until that variable is known): keep one `mode="llm"` exit outside the `<if>`. "Say goodbye and end the call" is
+    fine: the platform's own rule adds `| EOC`.
 16. **Latency.** Everything static (persona, facts, FAQs, style, language rules) goes in global prompt sections,
     which are cached; scenarios stay short (the checker warns past 2500 characters); descriptions are one line;
     replies are 1–2 short sentences (they are generated in full before speaking); interrupts are few; branch with

@@ -24,6 +24,8 @@ Exactly these nine exist; declare the ones you use (type `text`):
 "conversation_id":      {"source": "system", "type": "text", "description": "Unique conversation ID."}
 ```
 
+`user_defined` names must be confirmed by the user: they have to match what the campaign or API sends. Run the checker with `--user-vars <names>` to flag any you added on your own (`LINT_USER_VAR_UNCONFIRMED`).
+
 Anything else that arrives with the call (amounts, names, dates, account data, a "today" field from the campaign)
 is `user_defined`. Don't declare a second "today" variable: use `current_date`.
 
