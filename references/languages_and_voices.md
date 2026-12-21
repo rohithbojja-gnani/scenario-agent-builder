@@ -26,7 +26,7 @@ Consequences:
 **Write every `<text>` as a `<male>` + `<female>` pair, in every language, in every `<say>`, `<filler>` and global
 `filler`.** That is what the editor's Translate produces; a `<say>` mixing paired and plain `<text>` loses the
 plain ones when the editor re-saves it, and plain-only lines are flagged as untranslated. Runtime cost is zero:
-only the one picked line is rendered. (Both voices do count toward the 5000-char scenario text limit.)
+only the one picked line is rendered. (Only the longest language/voice version of a `<say>` counts toward the 5000-char scenario text limit, so adding languages doesn't eat the budget.)
 
 The two versions **differ** only where the language marks the **speaker's** gender: first-person verb endings,
 participles, adjectives and pronouns that refer to the agent. Elsewhere they are identical. The caller's gender

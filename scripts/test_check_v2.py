@@ -2,7 +2,7 @@
 """Self-check for check_v2.py: python3 scripts/test_check_v2.py
 
 The example bot must be clean; each mutation must raise exactly the listed codes. Backend codes were confirmed
-against genvoice_backend_v1's own validator (main/scenario_v2) on 2026-11-03."""
+against genvoice_backend_v1's own validator (main/scenario_v2, development @ e6523f77a) on 2026-12-21."""
 import copy
 import json
 import os
@@ -72,6 +72,12 @@ CASES = {  # name: (mutation, expected error codes, expected warning codes)
     "primary not first": (put(["global_transitions", "callback_request", "filler"], EN_HI.split("</text>")[1] + "</text>" + EN_HI.split("</text>")[0] + "</text>"), set(), {"PRIMARY_NOT_FIRST"}),
     "version 2 present": (put(["version"], 2), set(), set()),
     "wrong version": (put(["version"], 1), {"SCHEMA_INVALID"}, set()),
+    "custom system variable": (put(["variables_schema", "my_sys_var"], {"source": "system", "type": "text", "description": "x"}), {"UNKNOWN_SYSTEM_VARIABLE"}, set()),
+    "global prompt 3000 ok": (put(["global_prompt", "persona"], "a" * 3000), set(), set()),
+    "global prompt 3001": (put(["global_prompt", "persona"], "a" * 3001), {"SCHEMA_INVALID"}, set()),
+    "global prompt newlines free": (put(["global_prompt", "persona"], ("a" * 49 + "\n") * 60 + "a" * 10), set(), set()),
+    "say counts longest version only": (put(["scenarios", "wrong_person"], "i" * 3500 + "<say>" + '<text lang="en-IN"><male>' + "e" * 900 + "</male><female>" + "e" * 900 + '</female></text><text lang="hi-IN"><male>' + "ह" * 900 + "</male><female>" + "ह" * 900 + "</female></text></say>"), set(), {"LINT_SCENARIO_LONG"}),
+    "enum option non-ASCII": (put(["variables_schema", "loan_kind"], {"source": "extracted", "type": "enum", "description": "x", "allowed_values": ["हाँ", "नहीं"]}), {"FE_ENUM_CHARS"}, {"VARIABLE_NEVER_ASKED"}),
     "say-only closing": (put(["scenarios", "wrong_person"], "<say>" + EN_HI + "</say>"), set(), {"LINT_SAY_ONLY"}),
     "stop word": (add('<say><text lang="en-IN"><male>Note: hi</male><female>Note: hi</female></text><text lang="hi-IN"><male>हाय</male><female>हाय</female></text></say>'), set(), {"LINT_STOP_WORD"}),
 }

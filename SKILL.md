@@ -49,8 +49,9 @@ description: >
 Deliver exactly this object, as the editor's JSON view shows it: it starts with `"start"`, then `global_prompt`,
 `variables_schema`, `global_transitions`, `scenarios`, and ends there. **Those five keys only.** No `version` (the
 editor adds `version: 2` on Validate and Save), no `name`, no languages, no greeting, no `agent_type` or
-`bot_language`, no wrapper object and no other key. Do not write a greeting: it is the bot's own field, already set
-on the bot and played without the model before any scenario runs, so `start` just answers the caller's reply to it.
+`bot_language`, no wrapper object and no other key. **Never write, draft or offer a greeting**, not even as a separate line after the JSON: it is the bot's own field,
+already set on the bot and played before any scenario runs, so `start` just answers the caller's reply to it. In the
+assumptions, add one line reminding the user that the bot's greeting must say it is an AI assistant.
 Add `"version": 2` only when the user says they send the config to the API themselves (a config without `version`
 runs as version 1). A version 1 bot can't be switched to version 2 by saving it: the version 2 config goes into a
 new agent.
@@ -80,7 +81,8 @@ state what you found and ask only the gaps.
    outcomes to record (paid, promise to pay, callback, wrong person, DND). Default: infer them from the input and
    list them.
 4. **Fixed scripted lines.** Which lines must be said word for word (disclosures, offers). Default: keep every
-   scripted line in the input verbatim; mark any missing approved text `[TO CONFIRM]`.
+   scripted line in the input verbatim; mark any missing approved text `[TO CONFIRM]` **in the assumptions only,
+   never inside a spoken line** (the voice would read the marker aloud: write the best available line and list it).
 5. **Compliance.** AI disclosure in the opening, calling window, DND handling. Default: AI disclosure, DND
    honoured, no threats.
 
@@ -106,11 +108,11 @@ there are none), and return only the JSON followed by the short assumptions list
 
 | Item | Limit |
 |---|---|
-| Scenario text | **5000 characters**: instructions + every `<say>` line in every language and voice (tags and filler text not counted) |
+| Scenario text | **5000 characters**: instructions + the longest single language/voice version of the `<say>` lines (tags and filler text not counted) |
 | One spoken line | 1000 characters |
 | Global prompt section | 3000 characters, newlines not counted |
 | Scenarios / variables / interrupts | 100 / 100 (system included) / 50 |
-| Enum options | 2 to 10, ≤ 64 characters, letters/digits/space/`_`/`-` |
+| Enum options | 2 to 10, ≤ 64 characters, **ASCII** letters/digits/space/`_`/`-` (the editor rejects other scripts) |
 | `when` | 10 conditions, one joiner (AND or OR); brackets only as `(…) AND (…)`, one level (editor) |
 | If nesting | 3 levels |
 | `when_llm`, global `filler` | 1000 characters |

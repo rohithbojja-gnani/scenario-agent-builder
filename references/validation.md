@@ -29,6 +29,7 @@ schema errors first.
 | `SCENARIO_MISSING` | `start` or a `go_to` isn't a scenario | Fix the name |
 | `SELF_TRANSITION` | A transition goes to its own scenario | Remove it |
 | `TOOL_MISSING` | `<tool name>` isn't one of the bot's actions in that environment (checked even when the bot has none) | Use the exact action name, or add the action |
+| `UNKNOWN_SYSTEM_VARIABLE` | A `variables_schema` entry with `source: "system"` whose name isn't a built-in (`agent_name`, `agent_gender`, `agent_personality`, `current_time`, `current_date`, `current_day`, `current_timestamp`, `dialled_phone_number`, `conversation_id`). A config can't create system variables (GAA-539) | Campaign or per-call data is `user_defined`, type `text` |
 | `SYSTEM_VARIABLE_UPDATE` | `<update>` names a `system` variable | Never update system variables |
 | `LLM_TRANSITION_WITH_WHEN` | `mode="llm"` with a `when` | Drop the `when`, or make it `variable`/`auto` |
 | `AUTO_TRANSITION_UNCONDITIONAL` | `mode="auto"` with no `when`, outside any If branch | Add a `when` or put it alone in a branch |
@@ -42,7 +43,7 @@ schema errors first.
 | `VOICE_PAIR_INCOMPLETE` | `<male>` without `<female>` or the reverse, or a line mixed with them | Pair them |
 | `EMPTY_LINE` | An empty `<text>`, `<male>` or `<female>` | Fill or remove |
 | `VARIABLE_IN_SPOKEN_LINE` | `{{name}}` inside a `<filler>` or a global `filler` (it is allowed in `<say>` lines) | Keep fillers generic; put the value in the next scenario's line |
-| `TEXT_TOO_LONG` | A scenario's text over 5000 characters (instructions + every `<say>` line in every language and voice; tags and `<filler>` text not counted), or one spoken line over 1000 | Shared rules to global sections; split the scenario |
+| `TEXT_TOO_LONG` | A scenario's text over 5000 characters: the instructions plus **the longest single language-and-voice version** of its `<say>` lines (one call hears one language in one voice, so the other versions don't count; a language a `<say>` lacks counts as its primary line; tags and `<filler>` text not counted). Also one spoken line (`<male>`, `<female>` or plain `<text>`) over 1000, a global `filler` over 1000 | Shared rules to global sections; split the scenario |
 | `LINK_NOT_ALLOWED` | `http://`, `https://`, `ftp://` or `www.` in scenario text, a spoken line or `when_llm` | Describe it ("the link we SMS you"); send it with a tool |
 | `INVALID_ALLOWED_VALUES` | Fewer than 2 or more than 10 options, an option over 64 characters, duplicates ignoring case, `<DEFAULT>`, or characters other than letters, digits, space, `_`, `-` | Fix the list, or use `text` |
 | `TEMPLATE_NOT_ALLOWED` | `{% %}`, `{# #}`, a filter, spaces inside `{{ }}`, or an unclosed `{{` | Plain `{{name}}` only |
@@ -50,6 +51,8 @@ schema errors first.
 
 Also checked on save: the greeting and end messages (undeclared variables, extracted variables in them). More than 50
 errors end with one `MORE_ISSUES` error: fix and re-run.
+
+**Global prompt**: the four sections `persona`, `context`, `conversation_style` (the form's `conversationStyle` is accepted), `guardrails` are required and non-empty. Each section, and every extra section you add, may hold **3000 characters, newlines not counted** (counted as written, after removing `\n`/`\r`; 3001 → `SCHEMA_INVALID` "global_prompt.persona: must be 3000 characters or fewer"). Extra section names follow the identifier rule (lowercase, 3 to 64 characters). The save-time validator also rejects tag-like markup in them (`MARKUP_IN_GLOBAL_PROMPT`) and undeclared `{{name}}` (`VARIABLE_MISSING`).
 
 ## 2. Save-time warnings (don't block)
 
@@ -79,8 +82,24 @@ errors end with one `MORE_ISSUES` error: fix and re-run.
 - Warnings: unused variables are **removed on save**; unreachable scenarios; duplicate prompts; lines without
   `<male>`/`<female>` (shown as untranslated).
 
-The editor does not check the character limits, tools, primary-language presence, updates of system variables,
-unknown tags or raw `&`/`<` — the save-time validator does.
+- Enum options: the editor accepts only `A-Z a-z 0-9` space `_` `-` (**ASCII**), while the save-time validator accepts letters of any script. Use ASCII options, or the editor shows "invalid characters" and blocks Save (`FE_ENUM_CHARS`).
+- A whitespace-only global prompt section fails the editor (it trims) but passes the save-time validator.
+
+The editor does **not** check the character limits (scenario text, spoken lines, global prompt sections, `when_llm`), tools,
+primary-language presence, updates of system variables, system variables that aren't built in, unknown tags or raw
+`&`/`<` — only the save-time validator does, so a config can pass Validate and still be rejected on save.
+
+## 3a. What the validators skip
+
+| Skipped | When |
+|---|---|
+| All language rules (`PRIMARY_LANGUAGE_MISSING`, `LANGUAGE_NOT_CONFIGURED`, `DUPLICATE_LANGUAGE`) | The bot's language list isn't given. Pass `--languages` to `check_v2.py` |
+| `TOOL_MISSING` | The bot's action list isn't given (`--tools` omitted). The platform always passes it on save |
+| Greeting and end-message variable checks | Not given (`--greeting`, `--ending`) |
+| Language rules as blockers | `LANGUAGE_NOT_CONFIGURED` is a warning here (the editor treats it as an error) |
+| Non-string extra global prompt values | Ignored by the backend (not counted); `check_v2.py` rejects them to stay safe |
+| Filler text | Not counted toward the 5000 limit, but each filler is still capped at 1000 and may not contain `{{name}}` |
+| Whether wording is good | Nothing validates meaning: say-only scenarios, loops and missing exits pass save and are caught only by the `LINT_*` warnings |
 
 ## 4. Runtime (call time)
 
@@ -123,7 +142,7 @@ Write configs so they survive an edit in the editor:
 
 Besides the save-time codes, the checker reports:
 - Editor errors: `TRANSITION_TYPE_MISMATCH` / `TRANSITION_MODE_MISMATCH` (contract placement rules), `DUPLICATE_GLOBAL_TARGET`,
-  `FE_IN_LIST`, `FE_BRACKETS`, `FE_ENUM_CASE`, `FE_EMPTY_BRANCH`, `FE_MIXED_VOICES`, `FE_GLOBAL_PROMPT_BLANK`,
+  `FE_IN_LIST`, `FE_BRACKETS`, `FE_ENUM_CASE`, `FE_ENUM_CHARS`, `FE_EMPTY_BRANCH`, `FE_MIXED_VOICES`, `FE_GLOBAL_PROMPT_BLANK`,
   `FE_VARIABLE_PRUNED`; warnings `FE_NO_VOICE_PAIRS`, `PRIMARY_NOT_FIRST`.
 - Runtime warnings (`references/runtime.md`): `LINT_SAY_ONLY`, `LINT_NO_ESCAPE` (a waiting condition with no `llm`
   exit), `LINT_NO_FILLER`, `LINT_LANGUAGE_MISSING`, `LINT_STOP_WORD`, `LINT_SCENARIO_LONG` (over 2500 characters of
@@ -147,4 +166,4 @@ Besides the save-time codes, the checker reports:
 | `signal` on transitions | Rejected; end the call with a closing line that ends in `\| EOC` |
 | Campaign data as `system` | `user_defined`, type `text` |
 | Any number of global prompt characters per section | 3000 per section; move shared rules into extra sections |
-| No scenario size limit | 5000 characters per scenario string |
+| No scenario size limit | 5000 characters per scenario string (instructions + the longest language/voice version of the `<say>` lines) |
