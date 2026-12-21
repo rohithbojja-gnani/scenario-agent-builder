@@ -1,0 +1,11 @@
+{
+  "name": "gnani-plugins",
+  "owner": { "name": "Gnani.ai" },
+  "plugins": [
+    {
+      "name": "scenario-agent-builder",
+      "source": "./",
+      "description": "Build, convert, review and fix scenario-based voice agents (scenario_config v2)."
+    }
+  ]
+}

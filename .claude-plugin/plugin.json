@@ -1,0 +1,6 @@
+{
+  "name": "scenario-agent-builder",
+  "description": "Build, convert, review and fix scenario-based voice agents (scenario_config v2). Asks a few questions, writes the JSON, checks it and rates an existing one.",
+  "version": "1.0.0",
+  "author": { "name": "Gnani.ai" }
+}
