@@ -77,9 +77,17 @@ state what you found and ask only the gaps.
    (transfer the call to a human agent). Every other tool is a bot action the user created (custom API, MCP, Zoho
    CRM, Zoho Desk, Twilio SMS, Mailchimp or SendGrid email), so ask for the **exact action names** (the bot's
    Actions tab). Never invent a tool name. Default: no tools (0), and no `<tool>` tags in the output.
-3. **Campaign variables and outcomes.** Which per-call values are passed in (name, amount, due date) and which
-   outcomes to record (paid, promise to pay, callback, wrong person, DND). Default: infer them from the input and
-   list them.
+3. **Variables.** Never create a `user_defined` variable on your own: the campaign or API must send exactly that
+   name, or the value is empty on the call. Ask in three parts:
+   a. **Per-call values the API/campaign already sends** (`user_defined`: customer name, amount, due date, account
+      data): ask for the exact names, or have the user paste the payload or the bot's variable list. Offer the names
+      you spotted in the input as a proposal and wait for a yes or edits.
+   b. **Values to capture from the conversation** (`extracted`: paid, promise date, reason, outcome codes): propose
+      a short list with type and one-line description, and let the user confirm, rename or drop.
+   c. **System variables** (the nine built-ins): offer the ones the script needs (name, date, time).
+   If the user skips all of it: declare only `system` variables and the `extracted` ones the flow needs, write
+   per-call values as plain words in the text instead of `{{vars}}` where possible, and list every `user_defined`
+   you still had to add under the assumptions as unconfirmed. Run the checker with `--user-vars <confirmed names>`.
 4. **Fixed scripted lines.** Which lines must be said word for word (disclosures, offers). Default: keep every
    scripted line in the input verbatim; mark any missing approved text `[TO CONFIRM]` **in the assumptions only,
    never inside a spoken line** (the voice would read the marker aloud: write the best available line and list it).

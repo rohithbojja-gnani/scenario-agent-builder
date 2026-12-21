@@ -8,9 +8,10 @@ Mirrors the save-time validator of genvoice_backend_v1 (main/scenario_v2/*), plu
 Standard library only.
 
 usage:
-  python3 scripts/check_v2.py CONFIG.json --languages en-IN,hi-IN [--tools a,b] [--greeting TEXT] [--ending TEXT]
+  python3 scripts/check_v2.py CONFIG.json --languages en-IN,hi-IN [--tools a,b] [--user-vars a,b] [--greeting TEXT] [--ending TEXT]
 
 CONFIG.json may be the scenario_config itself, or a bot_config holding it under "scenario_config".
+--user-vars: the per-call (campaign/API) variable names the user confirmed; any other user_defined variable is warned about.
 --languages: the bot's languages, primary first. --tools: the bot's action names (omit to skip TOOL_MISSING).
 Exit code 1 when there are errors. Warnings never fail.
 """
@@ -910,7 +911,7 @@ class Checker:
                                f"elsewhere, or start that when with a space: when=\" {name} ...\".", f"variables_schema.{name}")
 
 
-def validate(cfg, langs=None, tools=None, greeting=None, ending=None):
+def validate(cfg, langs=None, tools=None, greeting=None, ending=None, user_vars=None):
     rep = Report()
     if isinstance(cfg, dict) and isinstance(cfg.get("scenario_config"), dict):
         cfg = cfg["scenario_config"]
@@ -918,6 +919,10 @@ def validate(cfg, langs=None, tools=None, greeting=None, ending=None):
         rep.error("SCHEMA_INVALID", "scenario_config must be an object.")
         return rep
     Checker(cfg, langs or [], None if tools is None else set(tools), rep).run(greeting, ending)
+    if user_vars is not None and isinstance(cfg.get("variables_schema"), dict):
+        for n, d in cfg["variables_schema"].items():
+            if isinstance(d, dict) and d.get("source") == "user_defined" and n not in set(user_vars):
+                rep.warn("LINT_USER_VAR_UNCONFIRMED", f"'{n}' is a per-call variable the user did not confirm. The campaign/API must send exactly this name, or it is empty on the call.", f"variables_schema.{n}")
     return rep
 
 
@@ -925,6 +930,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("config")
     ap.add_argument("--languages", "--langs", dest="langs", default="", help="bot languages, primary first, e.g. en-IN,hi-IN")
+    ap.add_argument("--user-vars", default=None, help="confirmed per-call (user_defined) names; omit to skip the check")
     ap.add_argument("--tools", default=None, help="bot action names; omit to skip TOOL_MISSING")
     ap.add_argument("--greeting")
     ap.add_argument("--ending")
@@ -939,7 +945,8 @@ def main():
     tools = None if a.tools is None else [x.strip() for x in a.tools.split(",") if x.strip()]
     if not langs:
         print("note: --languages not given, language rules skipped", file=sys.stderr)
-    rep = validate(cfg, langs, tools, a.greeting, a.ending)
+    uv = None if a.user_vars is None else [x.strip() for x in a.user_vars.split(",") if x.strip()]
+    rep = validate(cfg, langs, tools, a.greeting, a.ending, uv)
     for kind, items in (("ERROR", rep.errors), ("WARN", rep.warnings)):
         for code, path, line, msg in items:
             print(f"{kind} {code} {path}{f':{line}' if line else ''} - {msg}")

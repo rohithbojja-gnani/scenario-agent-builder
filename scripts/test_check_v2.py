@@ -97,6 +97,10 @@ def main():
         got = ({e[0] for e in rep.errors}, {w[0] for w in rep.warnings})
         if got != (want_errors, want_warnings):
             failures.append(f"{name}: want {want_errors} {want_warnings}, got {got[0]} {got[1]}")
+    users = [n for n, d in cfg["variables_schema"].items() if d["source"] == "user_defined"]
+    rep = validate(cfg, LANGS, TOOLS, GREETING, None, users[1:])
+    if {w[0] for w in rep.warnings} != {"LINT_USER_VAR_UNCONFIRMED"}:
+        failures.append("unconfirmed user variable not flagged")
     print("\n".join(failures) or f"ok: example clean, {len(CASES)} cases pass")
     sys.exit(1 if failures else 0)
 
