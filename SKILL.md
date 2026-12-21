@@ -5,8 +5,9 @@ description: >
   scenario, typed variables, one-line `when` conditions, global interrupts). Use when the user gives a
   single-prompt voice bot, a version 1 scenario_config (scenario objects with prompt/extract/transitions, Jinja,
   `<say lang>`), or a description, and asks to convert, migrate, "make it scenario based", or author a scenario
-  agent, add male/female or per-language lines, or tune one for latency and prompt caching. Outputs a complete
-  scenario_config that passes the bot builder, the save-time validator and the runtime.
+  agent, add male/female or per-language lines, or tune one for latency and prompt caching. Also use to REVIEW,
+  rate, audit or fix an existing version 2 scenario_config (flow, size, latency, variables, wording).
+  Outputs a complete scenario_config that passes the bot builder, the save-time validator and the runtime.
 ---
 
 # Scenario-Based Voice Agent Builder (version 2)
@@ -32,7 +33,7 @@ description: >
   use placeholders ([BANK_A], [CUSTOMER]).
 - After the JSON, state assumptions in a few lines: languages and which is primary (say if defaulted to en-IN +
   hi-IN), tool names (say if none), scenarios split or merged, scripted lines fixed, behaviours that changed from
-  the source, missing approved texts marked `[TO CONFIRM]`, and compliance points to review.
+  the source, and missing approved texts marked `[TO CONFIRM]`.
 
 ## Output
 
@@ -50,8 +51,7 @@ Deliver exactly this object, as the editor's JSON view shows it: it starts with 
 `variables_schema`, `global_transitions`, `scenarios`, and ends there. **Those five keys only.** No `version` (the
 editor adds `version: 2` on Validate and Save), no `name`, no languages, no greeting, no `agent_type` or
 `bot_language`, no wrapper object and no other key. **Never write, draft or offer a greeting**, not even as a separate line after the JSON: it is the bot's own field,
-already set on the bot and played before any scenario runs, so `start` just answers the caller's reply to it. In the
-assumptions, add one line reminding the user that the bot's greeting must say it is an AI assistant.
+already set on the bot and played before any scenario runs, so `start` just answers the caller's reply to it.
 Add `"version": 2` only when the user says they send the config to the API themselves (a config without `version`
 runs as version 1). A version 1 bot can't be switched to version 2 by saving it: the version 2 config goes into a
 new agent.
@@ -94,14 +94,39 @@ and `--user-vars`), fix what it reports, and rerun until it is clean. Report the
    If the user skips all of it: declare only `system` variables and the `extracted` ones the flow needs, write
    per-call values as plain words in the text instead of `{{vars}}` where possible, and list every `user_defined`
    you still had to add under the assumptions as unconfirmed. Run the checker with `--user-vars <confirmed names>`.
-4. **Fixed scripted lines.** Which lines must be said word for word (disclosures, offers). Default: keep every
+4. **Fixed scripted lines.** Which lines must be said word for word (scripted offers, fixed information). Default: keep every
    scripted line in the input verbatim; mark any missing approved text `[TO CONFIRM]` **in the assumptions only,
    never inside a spoken line** (the voice would read the marker aloud: write the best available line and list it).
-5. **Compliance.** AI disclosure in the opening, calling window, DND handling. Default: AI disclosure, DND
-   honoured, no threats.
+5. **Client rules.** Rules the client wants kept in the bot. Take them only from the input or from what the user
+   tells you. Don't add, remove or audit compliance, disclosure or calling-window wording: that is the client's call.
 
 Then build, validate with `scripts/check_v2.py --languages <chosen> --tools <chosen names>` (omit `--tools` when
 there are none), and return only the JSON followed by the short assumptions list.
+
+## Review mode: rate and fix an existing version 2 config
+
+Use this when the user hands you a version 2 `scenario_config` (a file, or pasted JSON) and asks to review, rate,
+audit, check or improve it. Do not ask them to run anything.
+
+1. Read the config. Ask only what you can't see: the bot's languages and tool names, and which per-call variables
+   the campaign/API sends (the walkthrough questions 1-3, optional, same defaults). Pass them on in step 2.
+2. Run `python3 scripts/review_v2.py CONFIG.json --languages <langs> [--tools <names>] [--user-vars <names>]`
+   yourself. It runs `check_v2.py`, then reviews the whole flow and returns a score out of 100 and findings in three
+   groups: MUST FIX (the platform rejects it, or the call can hang or break the law), SHOULD FIX, POLISH.
+3. Also read the config yourself for what a script can't judge: do the steps follow the customer's real journey, is
+   each scenario one clear job, is any line unclear or off-tone, do the fillers sound natural, are the exits the
+   right ones, does each fixed line match the client's approved wording. Add these to the findings.
+4. Report in plain language, not codes: the score and what it means, then the top findings with one-line reasons.
+   Say which fixes are safe and automatic (structure, fillers, merging hand-offs, moving shared text to the global
+   prompt, removing control text) and which change what the caller hears (wording, new lines, removing a step).
+5. Apply every safe fix without asking. Ask before changing anything spoken, removing a scenario, or adding a variable.
+   Never invent approved wording: write the best line and list it as unconfirmed.
+6. Rerun `check_v2.py` (0 errors) and `review_v2.py`; show the score before and after and what is left and why.
+   Return the fixed JSON in the same five-key shape as Output, then the short list of changes and assumptions.
+
+What the review covers: flow (reachability, a way to close from every step, exits that can't be taken, hand-off-only
+steps), prompt size and latency, variables (unused, unconfirmed), wording and structure (fillers, languages, voice pairs,
+control text), and wording and structure. It does not judge disclosure, compliance or calling-window content: that is the client's call.
 
 ## Mental model
 
@@ -205,7 +230,7 @@ there are none), and return only the JSON followed by the short assumptions list
     into the scenario before it as an `<if>` with an `auto` transition, or into the one after it. Keep a scenario
     only for a different conversational job.
 18. **Fixed lines go in `<say>`-only scenarios.** A line that must be said word for word and needs no judgement
-    (disclosure, scripted offer, fixed information) lives in a scenario whose shown content is only `<say>` lines:
+    (scripted offer, fixed information) lives in a scenario whose shown content is only `<say>` lines:
     it is spoken without a model call. Rules: nothing else shown (no instruction text, `<update>`, `<tool>`, llm
     exit or question about a variable); a say-only scenario can't end the call (closings keep one instruction line),
     catches no interrupt, and repeats its line on every turn until a transition fires, so give it an `auto`
@@ -223,8 +248,8 @@ inputs. Details: `references/conversion_playbook.md` §A.
 scenarios, plain-text variable gates, `NOT_EQUALS true` on flags, nested and/or groups, Jinja, `<say lang>`,
 `<tool_name>` tags), then budget, validate and trace.
 
-**From a description, PDF or brief**: run the Walkthrough (languages, tools, variables and outcomes, fixed lines,
-compliance; defaults en-IN + hi-IN and no tools); then as above.
+**From a description, PDF or brief**: run the Walkthrough (languages, tools, variables and outcomes, fixed lines, client rules;
+defaults en-IN + hi-IN and no tools); then as above.
 
 ## Pre-return checklist
 
@@ -244,7 +269,8 @@ compliance; defaults en-IN + hi-IN and no tools); then as above.
    decision state visible (STATE line or `<if>`).
 10. Tools only where used and only the bot's real action names; transfer via the tool without a spoken line.
 11. Scripted lines kept word for word (fixes listed); missing approved texts marked `[TO CONFIRM]`.
-12. Compliance: AI disclosure in the opening; no threats; calling windows; DND honoured; no data to third parties.
+12. Nothing was added, removed or reworded that the client's source didn't say (disclosure, compliance and calling-window
+    wording are the client's, not the skill's).
 13. No greeting written; `start` doesn't greet again; closing scenarios aren't say-only.
 14. Every transition and global transition has a filler; no scenario only hands off; fixed lines sit in say-only
     scenarios that can move on.

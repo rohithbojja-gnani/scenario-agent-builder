@@ -149,6 +149,15 @@ Besides the save-time codes, the checker reports:
   exit), `LINT_NO_FILLER`, `LINT_LANGUAGE_MISSING`, `LINT_STOP_WORD`, `LINT_SCENARIO_LONG` (over 2500 characters of
   uncached text per turn).
 
+## 6a. `scripts/review_v2.py`: rating an existing config
+
+Runs everything in `check_v2.py`, then adds flow, size and latency findings and a 0-100 score:
+- Checker errors give score 0 and are listed as MUST FIX.
+- Each checker warning costs points by weight (capped per code). Review-only findings (a scenario with no way to a closing line,
+  hand-off-only steps, the same long rule repeated in several scenarios, shared rules over ~9000 characters) cost 3 to 15, capped per area.
+- 90+ ready to load, 75-89 good, 55-74 needs work, below 55 rework. Use it to compare before and after a fix, not as a pass mark.
+- `--json` gives machine-readable output. Tests: `scripts/test_review_v2.py`.
+
 ## 7. What changed from version 1 (common migration errors)
 
 | Version 1 habit | Version 2 rule |
