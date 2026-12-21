@@ -34,14 +34,6 @@ def check(name, mut, needle, lower=True):
         fails.append(f"{name}: score did not drop")
 
 
-def no_ai(c):
-    for k, v in c["global_prompt"].items():
-        c["global_prompt"][k] = v.replace("AI", "assistant").replace("artificial", "x").replace("automated", "x").replace("virtual assistant", "x")
-    for n, t in c["scenarios"].items():
-        c["scenarios"][n] = t.replace("AI", "assistant")
-
-
-check("no AI disclosure", no_ai, "AI")
 check("hand-off only", lambda c: c["scenarios"].__setitem__("hop", 'Hold on.\n<transition type="inline" go_to="closing" mode="llm"/>'), "only hands off")
 check("trap with no close", lambda c: c["scenarios"].__setitem__("loop_a", 'Ask again.\n<transition type="inline" go_to="loop_a2" mode="llm"/>') or c["scenarios"].__setitem__("loop_a2", 'Ask again.\n<transition type="inline" go_to="loop_a" mode="llm"/>') or c["global_transitions"].clear() or c.__setitem__("start", "loop_a"), "no way to reach a closing")
 sc, text = run(lambda c: c["scenarios"].__setitem__("xyz", "bad & text"))

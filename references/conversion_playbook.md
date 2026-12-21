@@ -16,7 +16,7 @@ the save-time validator. Keep every customer-facing scripted line word for word 
   lines).
 - **The greeting**: the source's first line becomes the bot's greeting (`initial_message`), played without the
   model before any scenario runs. The `start` scenario answers the caller's reply to it and never greets again.
-  The greeting may use only `system`/`user_defined` variables; it carries the AI disclosure. It is a bot field,
+  The greeting may use only `system`/`user_defined` variables; It is a bot field,
   not part of the scenario JSON: do not write it. Assume the bot's greeting is already set.
 
 ### A2. Cut the spine into scenarios by conversational job
@@ -143,13 +143,9 @@ Version 1 prompts often carry instructions written around the version 1 engine. 
 ## C. From a description
 
 Ask for (or assume and state): languages and primary language, the bot's tool/action names, campaign variables,
-the dispositions or outcomes to record, compliance lines. Then A2–A8.
+the dispositions or outcomes to record. Then A2–A8.
 
-## D. Compliance checks while converting (flag, don't silently change)
+## D. Client wording
 
-- The opening must disclose that the caller is an AI assistant.
-- Collections: no threats or intimidation; legal-consequence lines and asking a borrower to borrow from friends or
-  family need compliance review; calling windows (typically 09:00–19:00 local); respect DND requests.
-- Never speak account numbers or personal data to a third party or to someone who denies the loan.
-- Healthcare, insurance and lending scripts: keep approved FAQ wording; mark any missing approved text
-  `[TO CONFIRM]` instead of inventing it.
+Reproduce the source's disclosure, compliance and calling-window wording as it is. Don't add, remove, soften or audit it: that
+is the client's call. Where the source has none, add none. Missing approved text is marked `[TO CONFIRM]` in the assumptions.

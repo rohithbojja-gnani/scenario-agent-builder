@@ -4,7 +4,7 @@
   python3 scripts/review_v2.py CONFIG.json [--languages en-IN,hi-IN] [--tools a,b] [--user-vars a,b] [--json]
 
 Runs check_v2.py first, then reviews the whole flow (reachability, dead ends, loops, hand-off-only steps), prompt size and
-latency, variables, wording and compliance basics. Prints a 0-100 score and findings, most important first. Exit code 1 only
+latency, variables and wording. Prints a 0-100 score and findings, most important first. Exit code 1 only
 when check_v2 reports errors. The score is a guide for comparing before and after a fix, not a pass mark."""
 import argparse
 import json
@@ -123,15 +123,6 @@ def review(cfg, langs=None, tools=None, user_vars=None):
     big = max((len(t) for t in sc.values()), default=0)
     if head > 9000:
         add(2, "Latency and cost", "global_prompt", f"Shared rules are {head} characters (~{head // 4} tokens) on every turn.", "Trim to what every scenario needs; move the rest into the scenarios that use it.")
-    # compliance basics
-    blob = " ".join(cfg["global_prompt"].values()) + " " + " ".join(sc.values())
-    if not re.search(r"\bAI\b|artificial|virtual assistant|automated", blob, re.I):
-        add(1, "Compliance", "global_prompt", "Nothing says the agent is an AI. Voice agents must disclose this in the opening.", "State the AI disclosure in the greeting and add a global_prompt rule to admit it if asked. [Legal/Compliance review]")
-    gtxt = " ".join(f"{k} {g.get('when_llm', '')}" for k, g in gts.items())
-    if not re.search(r"dnd|do not call|stop calling|don't call", gtxt + " " + blob, re.I):
-        add(1, "Compliance", "global_transitions", "No do-not-call / stop-calling handling found.", "Add a global interrupt for 'stop calling me' that goes to a short closing. [Legal/Compliance review: TRAI/DND]")
-    if not re.search(r"human|agent|transfer|TTA|callback|call back", gtxt + " " + blob, re.I):
-        add(2, "Compliance", "global_transitions", "No way to reach a human or ask for a call back.", "Add a transfer (TTA tool) or a callback interrupt if the use case allows it.")
     for code, path, line, msg in rep.warnings:
         add(1 if WEIGHT.get(code, (0,))[0] >= 5 else 2, "Flow" if code in ("LINT_EXIT_GATED", "LINT_NO_ESCAPE", "UNREACHABLE_SCENARIO", "LINT_EXIT_UNLINKED") else
             "Latency and cost" if code in ("LINT_SCENARIO_LONG", "LINT_NO_FILLER") else "Variables" if "VAR" in code else "Wording and structure",
