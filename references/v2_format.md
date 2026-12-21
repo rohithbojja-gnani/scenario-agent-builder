@@ -94,8 +94,8 @@ An unset variable is "not known yet". `system` and `user_defined` values arrivin
 ## 4. Scenario strings
 
 Each scenario is **one string**: instructions in plain text with a small set of tags. Its text may be at most
-**5000 characters**, counting the instructions and every `<say>` line in every language and voice, but not tags or
-`<filler>` text (`TEXT_TOO_LONG`). No links (`http://`, `https://`, `ftp://`, `www.`): `LINK_NOT_ALLOWED`. Wrapped in `<scenario>…</scenario>` it must be well-formed XML.
+**5000 characters**, counting the instructions plus the longest single language-and-voice version of the `<say>` lines
+(one call hears one language in one voice), but not tags or `<filler>` text (`TEXT_TOO_LONG`). No links (`http://`, `https://`, `ftp://`, `www.`): `LINK_NOT_ALLOWED`. Wrapped in `<scenario>…</scenario>` it must be well-formed XML.
 
 ### 4.1 Text, escaping and templates
 
@@ -278,7 +278,7 @@ EQUALS with OR.
 | Item | Limit |
 |---|---|
 | Scenarios | 1 to 100 |
-| Scenario text | 5000 characters (instructions + every `<say>` line in every language and voice; no tags, no filler text) |
+| Scenario text | 5000 characters (instructions + the longest language/voice version of the `<say>` lines; no tags, no filler text) |
 | One spoken line | 1000 characters |
 | Global prompt value | 3000 characters, newlines not counted |
 | Variables | 100, system included |

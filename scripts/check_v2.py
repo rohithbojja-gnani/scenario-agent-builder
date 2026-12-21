@@ -26,6 +26,8 @@ NAME_RE = re.compile(
 )
 TOP_KEYS = {"version", "start", "global_prompt", "variables_schema", "global_transitions", "scenarios"}
 SOURCES = {"system", "user_defined", "extracted"}
+# platform system variables (SystemVariableName in the backend); a config cannot create others
+SYSTEM_VARS = {"agent_name", "agent_gender", "agent_personality", "current_time", "current_date", "current_day", "current_timestamp", "dialled_phone_number", "conversation_id"}
 TYPES = {"text", "number", "decimal", "boolean", "enum"}
 REQUIRED_SECTIONS = ("persona", "context", "conversation_style", "guardrails")
 TAGS = {"update", "tool", "say", "transition", "filler", "text", "male", "female", "if", "elif", "else"}
@@ -413,6 +415,9 @@ class Checker:
                     bad("allowed_values is required when type is enum.", p)
                 if d.get("type") != "enum" and "allowed_values" in d:
                     bad("allowed_values is only allowed when type is enum.", p)
+                if d.get("source") == "system" and name not in SYSTEM_VARS:
+                    self.rep.error("UNKNOWN_SYSTEM_VARIABLE", f"'{name}' is marked as a system variable but is not one. "
+                                   "System variables are built in and can't be created.", p)
                 if d.get("source") in ("system", "user_defined") and d.get("type") != "text":
                     bad(f"{d.get('source')} variables must have type text.", p)
         gts = c.get("global_transitions", {})
@@ -557,7 +562,7 @@ class Checker:
         size = self.text_len(root)
         if size > LIMITS["scenario_text"]:
             self.rep.error("TEXT_TOO_LONG", f"Scenario text is {size} characters (limit {LIMITS['scenario_text']}; "
-                           "instructions + every <say> line in every language/voice, fillers and tags excluded).",
+                           "instructions + the longest language/voice version of the <say> lines; fillers and tags excluded).",
                            f"scenarios.{name}")
         before = dict(self.counts)
         self.body(root, name, 0)
@@ -573,14 +578,43 @@ class Checker:
             self.rep.warn("LINT_SCENARIO_LONG", f"{size} chars of scenario text are re-sent uncached every turn: move static "
                           "content to global_prompt or split the scenario.", f"scenarios.{name}")
 
-    def text_len(self, node):
-        total = 0
-        for ch in node.children:
-            if isinstance(ch, tuple):
-                total += len(ch[0].strip())
-            elif ch.tag != "filler":
-                total += self.text_len(ch)
-        return total
+    def text_len(self, root):
+        """Instructions once + what the longest call hears (BE text_length.py): <say> lines count only the
+        longest language/voice version; a language a <say> lacks falls back to the primary line; fillers and tags skipped."""
+        voices, says = ("male", "female"), []
+
+        def walk(node):
+            n = 0
+            for ch in node.children:
+                if isinstance(ch, tuple):
+                    n += len(ch[0].strip())
+                elif ch.tag == "say":
+                    versions = {}
+                    for c in ch.children:
+                        if isinstance(c, tuple):
+                            n += len(c[0].strip())
+                        elif c.tag == "text" and c.attrs.get("lang"):
+                            vl = {v.tag: len(v.words()) for v in c.elements if v.tag in voices}
+                            sizes = vl or dict.fromkeys(voices, len(c.words()))
+                            cur = versions.setdefault(c.attrs["lang"], dict.fromkeys(voices, 0))
+                            for k in voices:
+                                cur[k] += sizes.get(k, 0)
+                    says.append(versions)
+                elif ch.tag != "filler":
+                    n += walk(ch)
+            return n
+
+        instructions = walk(root)
+        primary = self.langs[0] if self.langs else None
+        longest = 0
+        for lang in {l for v in says for l in v}:
+            for voice in voices:
+                total = 0
+                for v in says:
+                    if v:
+                        total += (v.get(lang) or v.get(primary) or next(iter(v.values())))[voice]
+                longest = max(longest, total)
+        return instructions + longest
 
     def body(self, node, scenario, depth):
         chain = None
@@ -750,6 +784,11 @@ class Checker:
                 problem = enum_problem(d.get("allowed_values"))
                 if problem:
                     self.rep.error("INVALID_ALLOWED_VALUES", problem, f"variables_schema.{name}.allowed_values")
+                else:
+                    odd = [v for v in d["allowed_values"] if not FE_ENUM_RE.fullmatch(v.strip())]
+                    if odd:  # backend accepts any letters (e.g. Hindi); the editor's own check is ASCII-only
+                        self.rep.error("FE_ENUM_CHARS", f"The editor only accepts A-Z, a-z, 0-9, space, _ and - in enum options: {odd}.",
+                                       f"variables_schema.{name}.allowed_values")
         start = self.cfg["start"]
         if start not in self.scenarios:
             self.rep.error("SCENARIO_MISSING", f"start scenario '{start}' does not exist.", "start")

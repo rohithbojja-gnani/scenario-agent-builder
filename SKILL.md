@@ -108,11 +108,11 @@ there are none), and return only the JSON followed by the short assumptions list
 
 | Item | Limit |
 |---|---|
-| Scenario text | **5000 characters**: instructions + every `<say>` line in every language and voice (tags and filler text not counted) |
+| Scenario text | **5000 characters**: instructions + the longest single language/voice version of the `<say>` lines (tags and filler text not counted) |
 | One spoken line | 1000 characters |
 | Global prompt section | 3000 characters, newlines not counted |
 | Scenarios / variables / interrupts | 100 / 100 (system included) / 50 |
-| Enum options | 2 to 10, ≤ 64 characters, letters/digits/space/`_`/`-` |
+| Enum options | 2 to 10, ≤ 64 characters, **ASCII** letters/digits/space/`_`/`-` (the editor rejects other scripts) |
 | `when` | 10 conditions, one joiner (AND or OR); brackets only as `(…) AND (…)`, one level (editor) |
 | If nesting | 3 levels |
 | `when_llm`, global `filler` | 1000 characters |
