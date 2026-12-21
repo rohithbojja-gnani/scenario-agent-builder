@@ -147,6 +147,9 @@ Read back once, only an in-window time. Confirmed → callback_confirmed true, t
 | Raw `&` or `<` in scenario text | `XML_MALFORMED` | Reword ("and", "before") |
 | `inline` transition with `mode="auto"` next to other text | Editor error; runtime would move on the first turn | `llm` next to text; `auto` only alone in a branch |
 | `inline` transition `auto` outside any If | `AUTO_TRANSITION_UNCONDITIONAL` | `variable` with a `when`, or move it into a branch |
+| `[exit: x]` / `@var=` / `---CONTROL---` typed in scenario text | The model may copy it into its spoken reply, and it clashes with the platform's own control instructions | Describe the condition in words; move with `<transition>` |
+| Only `mode="llm"` exit sits inside an `<if>` on an extracted variable | No branch is taken while the variable is unknown: `EXIT_REJECTED`, the caller loops | Keep one `llm` exit outside the `<if>` |
+| A move described in words ("then go to payment_link") with no `<transition>` | Only existing exits are offered to the model, so the move never happens | Add the transition |
 | Announce ("let me check") + control block + tool call | The answer after the tool lands after `---CONTROL---` and is never spoken | Call the tool directly; reports after the final answer |
 | Tool call written as text (`get_x(id=…)`) | The tool never runs | "Call the tool; never write it as text" |
 | The model re-emits the interrupt of the scenario it is in | Ignored; the reply can be empty | Say "you are already in X; don't emit its interrupt" if seen |

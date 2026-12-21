@@ -172,6 +172,13 @@ there are none), and return only the JSON followed by the short assumptions list
 15. **Endings.** A closing line ends with `| EOC`. No `signal`. A closing scenario always has an instruction line: a
     scenario showing only `<say>` lines is spoken without the model and never ends the call. No `Note:` in spoken
     lines (it is the model's stop sequence).
+    **Never write the platform's control syntax** (`[exit: …]`, `[interrupt: …]`, `@name=…`, `---CONTROL---`) in
+    scenario text, global prompt or `when_llm`: the platform adds those instructions itself, and a model told twice
+    may copy yours into its spoken reply. Describe a condition in words and move with `<transition>`. Never describe a
+    move in words only: an exit exists only as a `<transition>`, so name a scenario in prose only where a transition
+    to it exists. Never put an only exit inside an `<if>` on an extracted variable (it is rejected, `EXIT_REJECTED`,
+    until that variable is known): keep one `mode="llm"` exit outside the `<if>`. "Say goodbye and end the call" is
+    fine: the platform's own rule adds `| EOC`.
 16. **Latency.** Everything static (persona, facts, FAQs, style, language rules) goes in global prompt sections,
     which are cached; scenarios stay short (the checker warns past 2500 characters); descriptions are one line;
     replies are 1–2 short sentences (they are generated in full before speaking); interrupts are few; branch with

@@ -78,6 +78,9 @@ CASES = {  # name: (mutation, expected error codes, expected warning codes)
     "global prompt newlines free": (put(["global_prompt", "persona"], ("a" * 49 + "\n") * 60 + "a" * 10), set(), set()),
     "say counts longest version only": (put(["scenarios", "wrong_person"], "i" * 3500 + "<say>" + '<text lang="en-IN"><male>' + "e" * 900 + "</male><female>" + "e" * 900 + '</female></text><text lang="hi-IN"><male>' + "ह" * 900 + "</male><female>" + "ह" * 900 + "</female></text></say>"), set(), {"LINT_SCENARIO_LONG"}),
     "enum option non-ASCII": (put(["variables_schema", "loan_kind"], {"source": "extracted", "type": "enum", "description": "x", "allowed_values": ["हाँ", "नहीं"]}), {"FE_ENUM_CHARS"}, {"VARIABLE_NEVER_ASKED"}),
+    "control syntax in prose": (add("Then write [exit: callback] after ---CONTROL---."), set(), {"LINT_CONTROL_SYNTAX"}),
+    "exit only behind extracted if": (put(["scenarios", "wrong_person"], 'Say sorry.\n<if when="identity_confirmed EQUALS false">Offer to help.\n<transition type="inline" go_to="closing" mode="llm"><filler><text lang="en-IN"><male>One moment</male><female>One moment</female></text><text lang="hi-IN"><male>एक पल</male><female>एक पल</female></text></filler></transition></if>'), set(), {"LINT_EXIT_GATED"}),
+    "scenario named in prose, no transition": (add("If they already paid, go to payment_link."), set(), {"LINT_EXIT_UNLINKED"}),
     "say-only closing": (put(["scenarios", "wrong_person"], "<say>" + EN_HI + "</say>"), set(), {"LINT_SAY_ONLY"}),
     "stop word": (add('<say><text lang="en-IN"><male>Note: hi</male><female>Note: hi</female></text><text lang="hi-IN"><male>हाय</male><female>हाय</female></text></say>'), set(), {"LINT_STOP_WORD"}),
 }
