@@ -24,35 +24,68 @@ description: >
     writing any `<say>` or filler.
   - `references/v1_schema.md` — only to read a version 1 input.
 - Validate offline, never through external APIs: `python3 scripts/check_v2.py <file.json> --languages <primary,other>
-  --tools <actions> --greeting "<greeting>"` and fix every error; fix each warning or say why it stays. The checker
+  --tools <actions>` and fix every error; fix each warning or say why it stays. The checker
   matches the save-time validator's codes and adds editor (`FE_*`) and runtime (`LINT_*`) checks. Without Python,
   use the checklist at the end. `assets/example_emi_v2.json` is a complete bot that passes with no warnings; copy
   its shapes. After changing the checker, run `python3 scripts/test_check_v2.py`.
 - **No real customer names, phone numbers, account numbers or other personal data in examples or test values**;
   use placeholders ([BANK_A], [CUSTOMER]).
-- After the JSON, state assumptions in a few lines: languages and which is primary, tool names, scenarios
-  split or merged, scripted lines fixed, behaviours that changed from the source, missing approved texts
-  marked `[TO CONFIRM]`, and compliance points to review.
+- After the JSON, state assumptions in a few lines: languages and which is primary (say if defaulted to en-IN +
+  hi-IN), tool names (say if none), scenarios split or merged, scripted lines fixed, behaviours that changed from
+  the source, missing approved texts marked `[TO CONFIRM]`, and compliance points to review.
 
 ## Output
 
 ```jsonc
 {
-  "start": "greeting",
+  "start": "identity_check",
   "global_prompt": {"persona": "…", "context": "…", "conversation_style": "…", "guardrails": "…", "shared_rules": "…"},
   "variables_schema": {"customer_name": {"source": "user_defined", "type": "text", "description": "…"}},
   "global_transitions": {"reschedule": {"when_llm": "…", "go_to": "callback", "filler": "<text lang=\"hi-IN\">…</text><text lang=\"en-IN\">…</text>"}},
-  "scenarios": {"greeting": "Ask if you are speaking with {{customer_name}}. <update var=\"identity_confirmed\"/> …"}
+  "scenarios": {"identity_check": "Ask if you are speaking with {{customer_name}}. <update var=\"identity_confirmed\"/> …"}
 }
 ```
 
 Deliver exactly this object, as the editor's JSON view shows it: it starts with `"start"`, then `global_prompt`,
-`variables_schema`, `global_transitions`, `scenarios`. No `version` key (the editor adds `version: 2` on Validate
-and Save), no `name`, and no bot fields around it (`agent_type`, `bot_language`, greeting). Add `"version": 2` only
-when sending the config to the API yourself: today a config without `version` runs as version 1. The greeting is
-the bot's own field: if it should change, give it as one line after the JSON (it is played without the model
-before any scenario runs). A version 1 bot can't be switched to version 2 by saving it: the version 2 config goes
-into a new agent.
+`variables_schema`, `global_transitions`, `scenarios`, and ends there. **Those five keys only.** No `version` (the
+editor adds `version: 2` on Validate and Save), no `name`, no languages, no greeting, no `agent_type` or
+`bot_language`, no wrapper object and no other key. Do not write a greeting: it is the bot's own field, already set
+on the bot and played without the model before any scenario runs, so `start` just answers the caller's reply to it.
+Add `"version": 2` only when the user says they send the config to the API themselves (a config without `version`
+runs as version 1). A version 1 bot can't be switched to version 2 by saving it: the version 2 config goes into a
+new agent.
+
+## Walkthrough: ask first, all optional
+
+The input is whatever the user has: a client PDF or brief, a single prompt, a version 1 `scenario_config`, or just
+a description. Read it first, then ask the questions below in **one message** (a numbered list; use the client's
+question tool in Cursor or Claude if it has one). Every question is optional: if the user skips one or says
+"default", use the default and list it in the assumptions after the JSON. Don't ask what the input already answers;
+state what you found and ask only the gaps.
+
+1. **Languages.** Show the platform's supported list and ask which the bot speaks and which is primary. Default:
+   English (`en-IN`) and Hindi (`hi-IN`). Supported (from `LANGUAGE_CODE_MAPPING` in genvoice_backend
+   `config/constants.py`; if that repo is open, read the file and use its current list instead):
+   English `en-IN` (also `en-US`, `en-AU`, `en-GB`, `en-PH`), Hindi `hi-IN`, Tamil `ta-IN`, Telugu `te-IN`,
+   Kannada `kn-IN`, Malayalam `ml-IN`, Bengali `bn-IN`, Marathi `mr-IN`, Gujarati `gu-IN`, Punjabi `pa-IN`,
+   Odia `or-IN`, Assamese `as-IN`, Urdu `ur-IN`, Arabic `ar-EG`, Spanish `es-US`, Italian `it-IT`, German `de-DE`,
+   French `fr-FR`, Portuguese `pt-PT`, Swedish `sv-SE`, Filipino `fil-PH`, Indonesian `id-ID`, Malay `ms-MY`,
+   Thai `th-TH`, Japanese `ja-JP`, Sinhala `si-LK`. Every `<say>`, `<filler>` and global `filler` then gets one
+   `<text>` per chosen language, primary first, each a `<male>` + `<female>` pair.
+2. **Tools.** Ask which tools the bot has and list them by name. The platform has one built-in tool, `TTA`
+   (transfer the call to a human agent). Every other tool is a bot action the user created (custom API, MCP, Zoho
+   CRM, Zoho Desk, Twilio SMS, Mailchimp or SendGrid email), so ask for the **exact action names** (the bot's
+   Actions tab). Never invent a tool name. Default: no tools (0), and no `<tool>` tags in the output.
+3. **Campaign variables and outcomes.** Which per-call values are passed in (name, amount, due date) and which
+   outcomes to record (paid, promise to pay, callback, wrong person, DND). Default: infer them from the input and
+   list them.
+4. **Fixed scripted lines.** Which lines must be said word for word (disclosures, offers). Default: keep every
+   scripted line in the input verbatim; mark any missing approved text `[TO CONFIRM]`.
+5. **Compliance.** AI disclosure in the opening, calling window, DND handling. Default: AI disclosure, DND
+   honoured, no threats.
+
+Then build, validate with `scripts/check_v2.py --languages <chosen> --tools <chosen names>` (omit `--tools` when
+there are none), and return only the JSON followed by the short assumptions list.
 
 ## Mental model
 
@@ -112,8 +145,10 @@ into a new agent.
 7. **Spoken lines and fillers.** One `<text>` per language, the **primary language first and always present**,
    every bot language covered, no empty lines, and **every `<text>` a `<male>` + `<female>` pair** (identical where
    the language doesn't mark the speaker's gender; the editor drops plain lines next to paired ones). Write in the
-   platform's spoken style (`references/languages_and_voices.md`). Fillers: 2–6 words, natural, on every
-   transition where an acknowledgement fits.
+   platform's spoken style (`references/languages_and_voices.md`). **Every transition gets a filler**: each
+   `<transition>` (variable, inline and llm) and every global transition. 2–6 words, natural, plain text (no
+   `{{name}}`), never a question or the end of a thought; vary the wording so it doesn't repeat. The checker does
+   not enforce this: check it yourself.
 8. **Size.** Budget every scenario under ~4800 characters: shared rules go into extra global prompt sections;
    repeated WRONG/RIGHT lists are trimmed; variants become prefix + shared core; big jobs are split.
 9. **Openings belong to the destination.** A scenario's first line is under "WHEN THIS SCENARIO STARTS" in that
@@ -138,10 +173,21 @@ into a new agent.
 16. **Latency.** Everything static (persona, facts, FAQs, style, language rules) goes in global prompt sections,
     which are cached; scenarios stay short (the checker warns past 2500 characters); descriptions are one line;
     replies are 1–2 short sentences (they are generated in full before speaking); interrupts are few; branch with
-    `<if>` instead of pass-through scenarios or prose "if X say Y" lists (only the taken branch is rendered, and Ifs
+    `<if>` instead of prose "if X say Y" lists (only the taken branch is rendered, and Ifs
     never touch the cached head); per-call values go in the global prompt only when most scenarios need them (each
     one adds a line to every turn), otherwise `{{x}}` in the scenarios that use them. Don't restate the platform head (security guidelines, `| EOC` rule):
     `guardrails` holds domain and compliance rules.
+17. **Merge scenarios that only hand off.** A scenario whose whole job is to route (decide, then transition, no
+    question, no `<say>`, no tool) costs a held reply and a second serial model call for nothing: fold its branch
+    into the scenario before it as an `<if>` with an `auto` transition, or into the one after it. Keep a scenario
+    only for a different conversational job.
+18. **Fixed lines go in `<say>`-only scenarios.** A line that must be said word for word and needs no judgement
+    (disclosure, scripted offer, fixed information) lives in a scenario whose shown content is only `<say>` lines:
+    it is spoken without a model call. Rules: nothing else shown (no instruction text, `<update>`, `<tool>`, llm
+    exit or question about a variable); a say-only scenario can't end the call (closings keep one instruction line),
+    catches no interrupt, and repeats its line on every turn until a transition fires, so give it an `auto`
+    `variable` transition on state that already holds, with a filler. Anything that needs the model to understand
+    the reply stays a normal scenario. Replay once to confirm the line is said once and the move fires.
 
 ## Procedure
 
@@ -154,8 +200,8 @@ inputs. Details: `references/conversion_playbook.md` §A.
 scenarios, plain-text variable gates, `NOT_EQUALS true` on flags, nested and/or groups, Jinja, `<say lang>`,
 `<tool_name>` tags), then budget, validate and trace.
 
-**From a description**: confirm or assume languages (primary first), tool names, campaign variables, outcomes to
-record and compliance lines; then as above.
+**From a description, PDF or brief**: run the Walkthrough (languages, tools, variables and outcomes, fixed lines,
+compliance; defaults en-IN + hi-IN and no tools); then as above.
 
 ## Pre-return checklist
 
@@ -176,5 +222,8 @@ record and compliance lines; then as above.
 10. Tools only where used and only the bot's real action names; transfer via the tool without a spoken line.
 11. Scripted lines kept word for word (fixes listed); missing approved texts marked `[TO CONFIRM]`.
 12. Compliance: AI disclosure in the opening; no threats; calling windows; DND honoured; no data to third parties.
-13. Greeting delivered; `start` doesn't greet again; closing scenarios aren't say-only.
-14. `scripts/check_v2.py` reports 0 errors, and every remaining warning is explained.
+13. No greeting written; `start` doesn't greet again; closing scenarios aren't say-only.
+14. Every transition and global transition has a filler; no scenario only hands off; fixed lines sit in say-only
+    scenarios that can move on.
+15. Output is the five keys only: no `version`, languages, greeting or other key.
+16. `scripts/check_v2.py` reports 0 errors, and every remaining warning is explained.
