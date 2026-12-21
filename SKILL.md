@@ -5,8 +5,9 @@ description: >
   scenario, typed variables, one-line `when` conditions, global interrupts). Use when the user gives a
   single-prompt voice bot, a version 1 scenario_config (scenario objects with prompt/extract/transitions, Jinja,
   `<say lang>`), or a description, and asks to convert, migrate, "make it scenario based", or author a scenario
-  agent, add male/female or per-language lines, or tune one for latency and prompt caching. Outputs a complete
-  scenario_config that passes the bot builder, the save-time validator and the runtime.
+  agent, add male/female or per-language lines, or tune one for latency and prompt caching. Also use to REVIEW,
+  rate, audit or fix an existing version 2 scenario_config (flow, size, latency, variables, wording, compliance).
+  Outputs a complete scenario_config that passes the bot builder, the save-time validator and the runtime.
 ---
 
 # Scenario-Based Voice Agent Builder (version 2)
@@ -102,6 +103,32 @@ and `--user-vars`), fix what it reports, and rerun until it is clean. Report the
 
 Then build, validate with `scripts/check_v2.py --languages <chosen> --tools <chosen names>` (omit `--tools` when
 there are none), and return only the JSON followed by the short assumptions list.
+
+## Review mode: rate and fix an existing version 2 config
+
+Use this when the user hands you a version 2 `scenario_config` (a file, or pasted JSON) and asks to review, rate,
+audit, check or improve it. Do not ask them to run anything.
+
+1. Read the config. Ask only what you can't see: the bot's languages and tool names, and which per-call variables
+   the campaign/API sends (the walkthrough questions 1-3, optional, same defaults). Pass them on in step 2.
+2. Run `python3 scripts/review_v2.py CONFIG.json --languages <langs> [--tools <names>] [--user-vars <names>]`
+   yourself. It runs `check_v2.py`, then reviews the whole flow and returns a score out of 100 and findings in three
+   groups: MUST FIX (the platform rejects it, or the call can hang or break the law), SHOULD FIX, POLISH.
+3. Also read the config yourself for what a script can't judge: do the steps follow the customer's real journey, is
+   each scenario one clear job, is any line unclear or off-tone, do the fillers sound natural, are the exits the
+   right ones, does each fixed line match the client's approved wording. Add these to the findings.
+4. Report in plain language, not codes: the score and what it means, then the top findings with one-line reasons.
+   Say which fixes are safe and automatic (structure, fillers, merging hand-offs, moving shared text to the global
+   prompt, removing control text) and which change what the caller hears (wording, new lines, removing a step).
+5. Apply every safe fix without asking. Ask before changing anything spoken, removing a scenario, or adding a variable.
+   Never invent approved wording: write the best line and list it as unconfirmed.
+6. Rerun `check_v2.py` (0 errors) and `review_v2.py`; show the score before and after and what is left and why.
+   Return the fixed JSON in the same five-key shape as Output, then the short list of changes and assumptions.
+
+What the review covers: flow (reachability, a way to close from every step, exits that can't be taken, hand-off-only
+steps), prompt size and latency, variables (unused, unconfirmed), wording and structure (fillers, languages, voice pairs,
+control text), and compliance basics (AI disclosure, stop-calling handling, a way to a human). Compliance findings are
+prompts for Legal/Compliance review, not legal advice.
 
 ## Mental model
 
