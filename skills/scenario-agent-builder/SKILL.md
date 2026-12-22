@@ -33,7 +33,7 @@ description: >
   use placeholders ([BANK_A], [CUSTOMER]).
 - After the JSON, state assumptions in a few lines: languages and which is primary (say if defaulted to en-IN +
   hi-IN), tool names (say if none), scenarios split or merged, scripted lines fixed, behaviours that changed from
-  the source, and missing approved texts marked `[TO CONFIRM]`.
+  the source, and any lines you had to write yourself because the source gave none (listed under "Lines I wrote myself").
 
 ## Output
 
@@ -95,8 +95,10 @@ and `--user-vars`), fix what it reports, and rerun until it is clean. Report the
    per-call values as plain words in the text instead of `{{vars}}` where possible, and list every `user_defined`
    you still had to add under the assumptions as unconfirmed. Run the checker with `--user-vars <confirmed names>`.
 4. **Fixed scripted lines.** Which lines must be said word for word (scripted offers, fixed information). Default: keep every
-   scripted line in the input verbatim; mark any missing approved text `[TO CONFIRM]` **in the assumptions only,
-   never inside a spoken line** (the voice would read the marker aloud: write the best available line and list it).
+   scripted line in the input verbatim. If a fixed line is missing or lacks a language (for example the Hindi version of an English
+   line, a wrong-number reply, a bank name), **ask for it here, in the same message**; don't guess silently. Only if the user
+   skips, write the best line yourself and list it under "Lines I wrote myself" in the assumptions. Never put a marker or
+   note inside a spoken line (the voice would read it aloud).
 5. **Client rules.** Rules the client wants kept in the bot. Take them only from the input or from what the user
    tells you. Don't add, remove or audit compliance, disclosure or calling-window wording: that is the client's call.
 
@@ -268,7 +270,7 @@ defaults en-IN + hi-IN and no tools); then as above.
 9. Openings in the destination scenarios; outcomes reported on deciding turns; no "say nothing" instructions;
    decision state visible (STATE line or `<if>`).
 10. Tools only where used and only the bot's real action names; transfer via the tool without a spoken line.
-11. Scripted lines kept word for word (fixes listed); missing approved texts marked `[TO CONFIRM]`.
+11. Scripted lines kept word for word (fixes listed); missing lines were asked for first; any you wrote yourself are listed under "Lines I wrote myself".
 12. Nothing was added, removed or reworded that the client's source didn't say (disclosure, compliance and calling-window
     wording are the client's, not the skill's).
 13. No greeting written; `start` doesn't greet again; closing scenarios aren't say-only.

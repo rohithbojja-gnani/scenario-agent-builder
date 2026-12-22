@@ -3,6 +3,9 @@
 Bump the version in `.cursor-plugin/plugin.json` and `.claude-plugin/plugin.json` (same number) and add an entry here for
 every change under `skills/`. Claude Code decides whether to update from the version number.
 
+## 1.0.1
+- Missing fixed lines (a language version, a bank name, a reply the source lacks) are asked for in the questions. If skipped, the assistant writes them and lists them under "Lines I wrote myself". No `[TO CONFIRM]` markers.
+
 ## 1.0.0
 - Walkthrough: asks languages, tools, per-call/extracted/system variables, fixed lines and client rules; every question optional.
 - Output limited to the five scenario_config keys; the agent writes files, runs the checker and fixes issues.

@@ -148,4 +148,4 @@ the dispositions or outcomes to record. Then A2–A8.
 ## D. Client wording
 
 Reproduce the source's disclosure, compliance and calling-window wording as it is. Don't add, remove, soften or audit it: that
-is the client's call. Where the source has none, add none. Missing approved text is marked `[TO CONFIRM]` in the assumptions.
+is the client's call. Where the source has none, add none. If a line is missing, ask the user for it; only if they skip, write it and list it under "Lines I wrote myself" in the assumptions.
